@@ -4,6 +4,7 @@ import express from 'express';
 import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
+import paymentRoutes from './routes/paymentRoutes.js';
 import foodRoutes from './routes/foodRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import { seedInitialFoods } from './config/seedFoods.js';
@@ -15,6 +16,7 @@ const app = express();
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
 
 let initializationPromise;
 
@@ -45,6 +47,7 @@ app.use('/api', async (req, res, next) => {
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/payments', paymentRoutes);
 app.use('/api/foods', foodRoutes);
 app.use('/api/admin', adminRoutes);
 
