@@ -61,6 +61,16 @@ const orderSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    paymentStatus: {
+      type: String,
+      enum: ['Pending', 'Paid', 'Failed', 'Cancelled'],
+      default: 'Pending',
+    },
+    transactionId: {
+      type: String,
+      default: null,
+      index: true,
+    },
     status: {
       type: String,
       default: 'Pending',

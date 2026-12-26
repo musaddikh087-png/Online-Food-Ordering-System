@@ -1,13 +1,13 @@
 const CART_KEY = 'foodieCart';
-const ORDER_API_URL = window.FOODIE_API_CONFIG.endpoints.orders;
+const PAYMENT_API_URL = window.FOODIE_API_CONFIG.endpoints.payments;
 const checkoutContent = document.querySelector('#checkout-content');
 let isSubmitting = false;
 
-function isValidCartItem(item) { return item && typeof item.name === 'string' && item.name.trim() && Number.isFinite(Number(item.price)) && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0; }
+function isValidCartItem(item) { return item && typeof item.foodId === 'string' && item.foodId && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0; }
 function getCart() {
   try {
     const cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
-    return Array.isArray(cart) ? cart.filter(isValidCartItem).map((item) => ({ name: item.name.trim(), price: Number(item.price), quantity: Number(item.quantity) })) : [];
+    return Array.isArray(cart) ? cart.filter(isValidCartItem).map((item) => ({ foodId: item.foodId, name: String(item.name || 'Menu item'), price: Number(item.price) || 0, quantity: Number(item.quantity) })) : [];
   } catch { return []; }
 }
 function formatPrice(price) { return `৳ ${Number(price).toLocaleString()}`; }
@@ -43,11 +43,11 @@ async function submitOrder(event) {
   if (!name || !phone || !address) { showMessage(form, 'Please complete your name, phone number, and delivery address.', 'error'); return; }
   isSubmitting = true; const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Placing order…'; showMessage(form, '');
   try {
-    const items = cart.map((item) => ({ ...item, subtotal: item.price * item.quantity }));
-    const response = await fetch(ORDER_API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ name, phone, address, items, total: getTotal(cart) }) });
+    const items = cart.map(({ foodId, quantity }) => ({ foodId, quantity }));
+    const response = await fetch(PAYMENT_API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ name, phone, address, items }) });
     const data = await response.json().catch(() => ({}));
-    if (response.status !== 201) throw new Error(data.message || data.error || 'We could not place your order. Please try again.');
-    localStorage.removeItem(CART_KEY); showMessage(form, 'Your order has been placed successfully! Redirecting to your orders…', 'success'); setTimeout(() => { window.location.href = 'orders.html'; }, 1800);
+    if (!response.ok || !data.gatewayUrl) throw new Error(data.message || 'We could not start payment. Please try again.');
+    window.location.assign(data.gatewayUrl);
   } catch (error) {
     showMessage(form, error.message || 'Unable to reach the ordering service. Please try again.', 'error'); isSubmitting = false; button.disabled = false; button.innerHTML = 'Place Order <span aria-hidden="true">→</span>';
   }

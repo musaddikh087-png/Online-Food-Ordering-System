@@ -26,7 +26,7 @@ async function loadMenu() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || 'Unable to load menu.');
     if (!data.foods?.length) { foodGrid.innerHTML = '<p>No available food items yet.</p>'; return; }
-    foodGrid.innerHTML = data.foods.map((food) => `<article class="food-card"><div class="food-image"><img src="${escapeHtml(food.image)}" alt="${escapeHtml(food.name)}"><span>${escapeHtml(food.category)}</span></div><div class="food-info"><h3>${escapeHtml(food.name)}</h3><p>${escapeHtml(food.description)}</p><div class="food-bottom"><strong>৳ ${Number(food.price).toLocaleString()}</strong><button class="add-cart" type="button" data-food="${escapeHtml(food.name)}" data-price="${Number(food.price)}">Add to Cart</button></div></div></article>`).join('');
+    foodGrid.innerHTML = data.foods.map((food) => `<article class="food-card"><div class="food-image"><img src="${escapeHtml(food.image)}" alt="${escapeHtml(food.name)}"><span>${escapeHtml(food.category)}</span></div><div class="food-info"><h3>${escapeHtml(food.name)}</h3><p>${escapeHtml(food.description)}</p><div class="food-bottom"><strong>৳ ${Number(food.price).toLocaleString()}</strong><button class="add-cart" type="button" data-food-id="${escapeHtml(food._id)}" data-food="${escapeHtml(food.name)}" data-price="${Number(food.price)}">Add to Cart</button></div></div></article>`).join('');
   } catch (error) { foodGrid.innerHTML = `<p>${escapeHtml(error.message || 'Unable to load menu. Start the server and try again.')}</p>`; }
 }
 
@@ -34,14 +34,15 @@ foodGrid.addEventListener('click', (event) => {
   const button = event.target.closest('.add-cart');
   if (button) {
     const name = button.dataset.food;
+    const foodId = button.dataset.foodId;
     const price = Number(button.dataset.price);
     const cart = FoodieCart.getCart();
-    const existingItem = cart.find((item) => item.name === name);
+    const existingItem = cart.find((item) => item.foodId === foodId);
 
     if (existingItem) {
       existingItem.quantity += 1;
     } else {
-      cart.push({ name, price, quantity: 1 });
+      cart.push({ foodId, name, price, quantity: 1 });
     }
 
     FoodieCart.saveCart(cart);
