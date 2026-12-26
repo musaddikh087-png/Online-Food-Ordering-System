@@ -18,13 +18,30 @@ function createOrderCard(order) {
   const label = document.createElement('span'); label.className = 'order-label'; label.textContent = 'Order ID';
   const id = document.createElement('strong'); id.className = 'order-id'; id.textContent = order._id || order.id || 'Unavailable';
   const date = document.createElement('p'); date.className = 'order-date'; date.textContent = formatDate(order.createdAt); details.append(label, id, date);
-  const status = document.createElement('span'); status.className = 'status'; status.textContent = order.status || 'Pending'; header.append(details, status);
+  const statuses = document.createElement('div'); statuses.className = 'order-statuses';
+  const delivery = document.createElement('div'); delivery.className = 'status-group';
+  const deliveryLabel = document.createElement('span'); deliveryLabel.className = 'status-label'; deliveryLabel.textContent = 'Delivery';
+  const deliveryStatus = document.createElement('span'); deliveryStatus.className = 'status'; deliveryStatus.textContent = order.status || 'Pending';
+  delivery.append(deliveryLabel, deliveryStatus);
+  const payment = document.createElement('div'); payment.className = 'status-group';
+  const paymentLabel = document.createElement('span'); paymentLabel.className = 'status-label'; paymentLabel.textContent = 'Payment';
+  const paymentStatus = document.createElement('span'); paymentStatus.className = `status payment-status payment-${String(order.paymentStatus || 'Pending').toLowerCase()}`; paymentStatus.textContent = order.paymentStatus || 'Pending';
+  payment.append(paymentLabel, paymentStatus);
+  statuses.append(delivery, payment);
+  header.append(details, statuses);
   const body = document.createElement('div'); body.className = 'order-body'; const headings = document.createElement('div'); headings.className = 'items-heading';
   ['Items', 'Price', 'Quantity', 'Subtotal'].forEach((text) => { const heading = document.createElement('span'); heading.textContent = text; headings.append(heading); }); body.append(headings);
   const items = Array.isArray(order.items) ? order.items : [];
   items.forEach((item) => { const row = document.createElement('div'); row.className = 'order-item'; [item.name || 'Item unavailable', formatPrice(item.price), item.quantity ?? 0, formatPrice(item.subtotal ?? Number(item.price) * Number(item.quantity))].forEach((text) => { const cell = document.createElement('span'); cell.textContent = text; row.append(cell); }); body.append(row); });
   const total = document.createElement('div'); total.className = 'order-total'; const totalLabel = document.createElement('span'); totalLabel.textContent = 'Order Total'; const totalValue = document.createElement('strong'); totalValue.textContent = formatPrice(order.total); total.append(totalLabel, totalValue);
-  card.append(header, body, total); return card;
+  card.append(header, body, total);
+  if (order.transactionId) {
+    const transaction = document.createElement('p'); transaction.className = 'transaction-id';
+    const transactionLabel = document.createElement('span'); transactionLabel.textContent = 'Transaction ID';
+    const transactionValue = document.createElement('strong'); transactionValue.textContent = order.transactionId;
+    transaction.append(transactionLabel, transactionValue); card.append(transaction);
+  }
+  return card;
 }
 async function loadOrders() {
   ordersContent.replaceChildren(); ordersContent.setAttribute('aria-busy', 'true'); const loading = document.createElement('div'); loading.className = 'loading-state'; loading.innerHTML = '<span class="loading-spinner" aria-hidden="true"></span><span>Loading your orders…</span>'; ordersContent.append(loading);

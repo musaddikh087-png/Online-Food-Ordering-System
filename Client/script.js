@@ -18,7 +18,15 @@ document.querySelectorAll('.nav-links a').forEach((link) => {
 
 const toast = document.querySelector('.toast');
 const foodGrid = document.querySelector('#food-grid');
+const ordersNavLink = document.querySelector('#orders-nav-link');
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+
+try {
+  const user = JSON.parse(localStorage.getItem('foodieUser') || 'null');
+  if (localStorage.getItem('foodieToken') && user?.role === 'customer') ordersNavLink.hidden = false;
+} catch {
+  ordersNavLink.hidden = true;
+}
 
 async function loadMenu() {
   try {
