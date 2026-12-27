@@ -1,5 +1,4 @@
 const api = window.FOODIE_API_CONFIG.endpoints.admin;
-const token = localStorage.getItem('foodieToken');
 const message = document.querySelector('#admin-message');
 const adminPage = document.querySelector('.admin-page');
 const foodForm = document.querySelector('#food-form');
@@ -10,7 +9,7 @@ const orderStatuses = ['Pending', 'Confirmed', 'Preparing', 'Out for Delivery', 
 function showMessage(text, isError = false) { message.textContent = text; message.className = `admin-message${text && !isError ? ' success' : ''}`; }
 function escapeHtml(text) { return String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 async function request(url, options = {}) {
-  const response = await fetch(url, { ...options, headers: { Authorization: `Bearer ${token}`, ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
+  const response = await window.FoodieAuth.request(url, { ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) { localStorage.removeItem('foodieToken'); localStorage.removeItem('foodieUser'); window.location.replace('login.html'); throw new Error('Please log in with an admin account.'); }
   if (response.status === 403) { window.location.replace('../index.html'); throw new Error('Administrator access is required.'); }
@@ -35,7 +34,7 @@ async function loadData() {
   const [foods, orders] = await Promise.all([request(`${api}/foods`), request(`${api}/orders`)]);
   renderFoods(foods.foods || []); renderOrders(orders.orders || []);
 }
-if (!token) window.location.replace('login.html');
+if (!localStorage.getItem('foodieToken')) window.location.replace('login.html');
 else loadData()
   .then(() => { adminPage.hidden = false; })
   .catch((error) => {
@@ -77,4 +76,4 @@ ordersList.addEventListener('change', async (event) => {
   }
 });
 document.querySelector('#cancel-edit').addEventListener('click', resetForm);
-document.querySelector('#logout-button').addEventListener('click', () => { localStorage.removeItem('foodieToken'); localStorage.removeItem('foodieUser'); window.location.href = 'login.html'; });
+document.querySelector('#logout-button').addEventListener('click', async () => { await window.FoodieAuth.logout(); window.location.href = 'login.html'; });

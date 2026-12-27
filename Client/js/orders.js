@@ -46,10 +46,7 @@ function createOrderCard(order) {
 async function loadOrders() {
   ordersContent.replaceChildren(); ordersContent.setAttribute('aria-busy', 'true'); const loading = document.createElement('div'); loading.className = 'loading-state'; loading.innerHTML = '<span class="loading-spinner" aria-hidden="true"></span><span>Loading your orders…</span>'; ordersContent.append(loading);
   try {
-    const token = localStorage.getItem('foodieToken');
-    const response = await fetch(ORDERS_API_URL, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }); const data = await response.json().catch(() => ({}));
+    const response = await window.FoodieAuth.request(ORDERS_API_URL); const data = await response.json().catch(() => ({}));
     if (!response.ok) { if (response.status === 401) throw new Error('authentication'); throw new Error(data.message || 'We could not load your orders. Please try again.'); }
     const orders = Array.isArray(data.orders) ? data.orders : []; ordersContent.replaceChildren();
     if (!orders.length) { ordersContent.append(createState({ icon: '🍽️', title: 'No orders yet', message: 'Your order history will appear here after you place an order.', showMenuLink: true })); return; }

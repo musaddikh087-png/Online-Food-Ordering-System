@@ -49,6 +49,36 @@ export async function fetchSslcommerzValidation({ valId, config = getSslcommerzC
   return response.json();
 }
 
+export async function fetchSslcommerzTransactionById({ transactionId, config = getSslcommerzConfig(), fetchImpl = fetch }) {
+  if (!transactionId) return null;
+  const url = new URL('/validator/api/merchantTransIDvalidationAPI.php', config.validationUrl);
+  url.search = new URLSearchParams({
+    tran_id: transactionId,
+    store_id: config.storeId,
+    store_passwd: config.storePassword,
+    format: 'json',
+  });
+  const response = await fetchImpl(url, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) return null;
+  return response.json();
+}
+
+export function isVerifiedUnsuccessfulTransaction(data, expectedTransactionId, expectedAmount, expectedStatus) {
+  if (!data || data.APIConnect !== 'DONE' || !expectedTransactionId || !Number.isFinite(Number(expectedAmount))) return false;
+  if (!['FAILED', 'CANCELLED'].includes(expectedStatus)) return false;
+
+  const records = Array.isArray(data.element) ? data.element : [];
+  const transaction = records.find((record) => String(record?.tran_id || '') === String(expectedTransactionId));
+  const amountMatches = transaction && Number.isFinite(Number(transaction.amount))
+    && Math.round(Number(transaction.amount) * 100) === Math.round(Number(expectedAmount) * 100);
+  const currency = String(transaction?.currency ?? transaction?.currency_type ?? '').toUpperCase();
+
+  return Boolean(transaction)
+    && String(transaction.status || '').toUpperCase() === expectedStatus
+    && amountMatches
+    && currency === 'BDT';
+}
+
 export function isValidSslcommerzValidation(data, expectedTransactionId, expectedAmount) {
   if (!data || !expectedTransactionId || !Number.isFinite(Number(expectedAmount))) return false;
   const validStatus = ['VALID', 'VALIDATED'].includes(String(data.status || '').toUpperCase());

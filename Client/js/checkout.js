@@ -44,7 +44,7 @@ async function submitOrder(event) {
   isSubmitting = true; const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Placing order…'; showMessage(form, '');
   try {
     const items = cart.map(({ foodId, quantity }) => ({ foodId, quantity }));
-    const response = await fetch(PAYMENT_API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ name, phone, address, items }) });
+    const response = await window.FoodieAuth.request(PAYMENT_API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, phone, address, items }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.gatewayUrl) throw new Error(data.message || 'We could not start payment. Please try again.');
     window.location.assign(data.gatewayUrl);

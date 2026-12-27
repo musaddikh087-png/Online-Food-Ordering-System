@@ -8,15 +8,23 @@ import paymentRoutes from './routes/paymentRoutes.js';
 import foodRoutes from './routes/foodRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import { seedInitialFoods } from './config/seedFoods.js';
+import { isAllowedClientOrigin } from './config/clientOrigins.js';
+import requestContext from './middleware/requestContext.js';
 
 dotenv.config();
 
 const app = express();
 
 // Middleware
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: false }));
+app.use(requestContext);
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, isAllowedClientOrigin(origin));
+  },
+  credentials: true,
+}));
+app.use(express.json({ limit: '32kb' }));
+app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
 let initializationPromise;
 

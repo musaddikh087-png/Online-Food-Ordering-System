@@ -7,6 +7,8 @@ import adminRoutes from '../routes/adminRoutes.js';
 import Food from '../models/Food.js';
 import Order from '../models/Order.js';
 import User from '../models/User.js';
+import AuditEvent from '../models/AuditEvent.js';
+import requestContext from '../middleware/requestContext.js';
 
 const secret = 'admin-route-test-secret';
 const adminId = new mongoose.Types.ObjectId().toString();
@@ -14,6 +16,7 @@ const customerId = new mongoose.Types.ObjectId().toString();
 const orderId = new mongoose.Types.ObjectId().toString();
 const foods = new Map();
 const orders = new Map();
+const auditEvents = [];
 let server;
 let baseUrl;
 
@@ -25,6 +28,7 @@ const originalMethods = {
   foodDelete: Food.findByIdAndDelete,
   orderFind: Order.find,
   orderUpdate: Order.findByIdAndUpdate,
+  auditCreate: AuditEvent.create,
 };
 
 function makeQuery(value) {
@@ -99,8 +103,14 @@ before(async () => {
     orders.set(id, updated);
     return updated;
   };
+  AuditEvent.create = async (event) => {
+    const saved = { ...event, timestamp: new Date() };
+    auditEvents.push(saved);
+    return saved;
+  };
 
   const app = express();
+  app.use(requestContext);
   app.use(express.json());
   app.use('/api/admin', adminRoutes);
   server = app.listen(0);
@@ -117,6 +127,7 @@ after(async () => {
   Food.findByIdAndDelete = originalMethods.foodDelete;
   Order.find = originalMethods.orderFind;
   Order.findByIdAndUpdate = originalMethods.orderUpdate;
+  AuditEvent.create = originalMethods.auditCreate;
 });
 
 test('admin food CRUD and availability management', async () => {
@@ -156,6 +167,17 @@ test('admin food CRUD and availability management', async () => {
   assert.equal(deleteResponse.status, 200);
   const missingResponse = await api(`/foods/${created._id}`, { token: adminToken, method: 'PUT', body: JSON.stringify(foodInput) });
   assert.equal(missingResponse.status, 404);
+
+  const foodEvents = auditEvents.filter((event) => event.action.startsWith('admin.food.'));
+  assert.deepEqual(foodEvents.map(({ action, outcome }) => [action, outcome]), [
+    ['admin.food.create', 'success'],
+    ['admin.food.update', 'success'],
+    ['admin.food.delete', 'success'],
+    ['admin.food.update', 'failure'],
+  ]);
+  assert.equal(foodEvents[0].targetId, created._id);
+  assert.ok(foodEvents.every((event) => event.actorId === adminId && event.requestId && event.timestamp instanceof Date));
+  assert.equal(JSON.stringify(foodEvents).includes('Test Bowl'), false);
 });
 
 test('admin can view order details and update order status', async () => {
@@ -173,6 +195,10 @@ test('admin can view order details and update order status', async () => {
   });
   assert.equal(updateResponse.status, 200);
   assert.equal((await updateResponse.json()).order.status, 'Preparing');
+  const statusEvent = auditEvents.find((event) => event.action === 'admin.order.status.update');
+  assert.equal(statusEvent.outcome, 'success');
+  assert.equal(statusEvent.actorId, adminId);
+  assert.equal(statusEvent.targetId, orderId);
 
   const invalidResponse = await api(`/orders/${orderId}/status`, {
     token: adminToken,

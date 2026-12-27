@@ -4,7 +4,8 @@ import authenticate from '../middleware/authMiddleware.js';
 import Food from '../models/Food.js';
 import Order from '../models/Order.js';
 import User from '../models/User.js';
-import { createSslcommerzSession, fetchSslcommerzValidation, getSslcommerzConfig, isValidSslcommerzValidation, markOrderPaid } from '../services/sslcommerz.js';
+import { createSslcommerzSession, fetchSslcommerzTransactionById, fetchSslcommerzValidation, getSslcommerzConfig, isValidSslcommerzValidation, isVerifiedUnsuccessfulTransaction, markOrderPaid } from '../services/sslcommerz.js';
+import { paymentInitiationRateLimit } from '../middleware/rateLimits.js';
 
 const router = express.Router();
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5500';
@@ -16,7 +17,7 @@ const resultUrl = (status, orderId = '') => {
   return url.toString();
 };
 
-router.post('/initiate', authenticate, async (req, res) => {
+router.post('/initiate', authenticate, paymentInitiationRateLimit, async (req, res) => {
   try {
     const { name, phone, address, items } = req.body;
     const customerName = typeof name === 'string' ? name.trim() : '';
@@ -108,31 +109,40 @@ router.post('/success', async (req, res) => {
   }
 });
 
-async function recordUnsuccessfulPayment(req, paymentStatus) {
-  const transactionId = typeof req.body?.tran_id === 'string' ? req.body.tran_id : '';
+async function recordUnsuccessfulPayment(payload, paymentStatus) {
+  const transactionId = typeof payload?.tran_id === 'string' ? payload.tran_id : '';
   if (!transactionId) return null;
+
+  const order = await Order.findOne({ transactionId, paymentStatus: 'Pending' });
+  if (!order) return null;
+
+  const config = getSslcommerzConfig();
+  const verified = await fetchSslcommerzTransactionById({ transactionId, config });
+  const expectedStatus = paymentStatus.toUpperCase();
+  if (!isVerifiedUnsuccessfulTransaction(verified, order.transactionId, order.total, expectedStatus)) return null;
+
   return Order.findOneAndUpdate(
-    { transactionId, paymentStatus: 'Pending' },
+    { _id: order._id, transactionId: order.transactionId, paymentStatus: 'Pending' },
     { $set: { paymentStatus } },
     { new: true }
   );
 }
 
 router.post('/fail', async (req, res) => {
-  try { const order = await recordUnsuccessfulPayment(req, 'Failed'); return res.redirect(303, resultUrl('failed', order?._id)); }
+  try { const order = await recordUnsuccessfulPayment(req.body, 'Failed'); return res.redirect(303, resultUrl('failed', order?._id)); }
   catch { return res.redirect(303, resultUrl('failed')); }
 });
 
 router.post('/cancel', async (req, res) => {
-  try { const order = await recordUnsuccessfulPayment(req, 'Cancelled'); return res.redirect(303, resultUrl('cancelled', order?._id)); }
+  try { const order = await recordUnsuccessfulPayment(req.body, 'Cancelled'); return res.redirect(303, resultUrl('cancelled', order?._id)); }
   catch { return res.redirect(303, resultUrl('cancelled')); }
 });
 
 router.post('/ipn', async (req, res) => {
   try {
     if (String(req.body?.status || '').toUpperCase() === 'VALID') await processSuccessfulCallback(req.body);
-    else if (String(req.body?.status || '').toUpperCase() === 'FAILED') await recordUnsuccessfulPayment(req, 'Failed');
-    else if (String(req.body?.status || '').toUpperCase() === 'CANCELLED') await recordUnsuccessfulPayment(req, 'Cancelled');
+    else if (String(req.body?.status || '').toUpperCase() === 'FAILED') await recordUnsuccessfulPayment(req.body, 'Failed');
+    else if (String(req.body?.status || '').toUpperCase() === 'CANCELLED') await recordUnsuccessfulPayment(req.body, 'Cancelled');
     return res.status(200).send('OK');
   } catch {
     return res.status(500).send('Unable to process payment notification.');
