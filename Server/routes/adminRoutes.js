@@ -5,6 +5,7 @@ import Food from '../models/Food.js';
 import Order from '../models/Order.js';
 import { adminWriteRateLimit } from '../middleware/rateLimits.js';
 import { writeAuditEvent } from '../services/audit.js';
+import { emitOrderStatusUpdated } from '../realtime/socketServer.js';
 
 const router = express.Router();
 const statuses = ['Pending', 'Confirmed', 'Preparing', 'Out for Delivery', 'Delivered', 'Cancelled'];
@@ -99,7 +100,9 @@ router.patch('/orders/:id/status', adminWriteRateLimit, async (req, res) => {
   try {
     const order = await Order.findByIdAndUpdate(req.params.id, { status }, { new: true, runValidators: true });
     await auditAdminAction(req, 'admin.order.status.update', order ? 'success' : 'failure', req.params.id);
-    return order ? res.json({ order }) : res.status(404).json({ message: 'Order not found.' });
+    if (!order) return res.status(404).json({ message: 'Order not found.' });
+    emitOrderStatusUpdated(order);
+    return res.json({ order });
   } catch {
     await auditAdminAction(req, 'admin.order.status.update', 'failure', req.params.id);
     return res.status(500).json({ message: 'Unable to update order status.' });
