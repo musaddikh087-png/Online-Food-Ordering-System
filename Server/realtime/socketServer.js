@@ -1,6 +1,7 @@
-import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import User from '../models/User.js';
+import { verifyAccessToken } from '../config/jwt.js';
+import { isAllowedClientOrigin } from '../config/clientOrigins.js';
 
 let socketServer;
 
@@ -10,7 +11,12 @@ export function initializeSocketServer(httpServer) {
   if (socketServer) return socketServer;
 
   socketServer = new Server(httpServer, {
-    cors: { origin: true, credentials: true },
+    cors: {
+      origin(origin, callback) {
+        callback(null, isAllowedClientOrigin(origin));
+      },
+      credentials: true,
+    },
   });
 
   socketServer.use(async (socket, next) => {
@@ -20,8 +26,10 @@ export function initializeSocketServer(httpServer) {
     }
 
     try {
-      const payload = jwt.verify(token, process.env.JWT_SECRET);
-      if (!payload.id) return next(new Error('Invalid authentication token.'));
+      const payload = verifyAccessToken(token);
+      if (!payload.id || !/^[a-f\d]{24}$/i.test(payload.id)) {
+        return next(new Error('Invalid authentication token.'));
+      }
 
       const user = await User.findById(payload.id).select('_id');
       if (!user) return next(new Error('Account no longer exists.'));

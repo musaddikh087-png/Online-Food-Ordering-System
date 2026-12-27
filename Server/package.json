@@ -7,16 +7,18 @@
     "start": "node start.js",
     "dev": "node --watch start.js",
     "promote-admin": "node scripts/promote-admin.js",
-    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand"
+    "test": "node --test test/admin-routes.test.js test/auth-security.test.js test/rate-limits.test.js test/refresh-tokens.test.js test/sslcommerz.test.js && node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "body-parser": "^2.4.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
     "express-prom-bundle": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.9.2",

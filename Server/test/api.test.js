@@ -12,6 +12,8 @@ import { closeSocketServer, initializeSocketServer } from '../realtime/socketSer
 import Food from '../models/Food.js';
 import Order from '../models/Order.js';
 import User from '../models/User.js';
+import RefreshSession from '../models/RefreshSession.js';
+import AuditEvent from '../models/AuditEvent.js';
 
 const secret = 'jest-api-test-secret';
 const adminId = new mongoose.Types.ObjectId().toString();
@@ -34,6 +36,8 @@ const originalMethods = {
   orderFind: Order.find,
   orderCreate: Order.create,
   orderUpdate: Order.findByIdAndUpdate,
+  refreshCreate: RefreshSession.create,
+  auditCreate: AuditEvent.create,
 };
 
 function makeQuery(value) {
@@ -91,6 +95,8 @@ beforeAll(async () => {
   User.findOne = jest.fn(({ email }) => Promise.resolve(users.get(email) || null));
   User.findById = jest.fn((id) => ({ select: async () => userById(id) }));
   User.create = jest.fn(async (input) => addUser({ id: new mongoose.Types.ObjectId(), ...input }));
+  RefreshSession.create = jest.fn(async (input) => ({ _id: new mongoose.Types.ObjectId(), ...input }));
+  AuditEvent.create = jest.fn(async (input) => ({ _id: new mongoose.Types.ObjectId(), ...input }));
   Food.find = jest.fn(() => makeQuery([...foods.values()].sort((a, b) => b.createdAt - a.createdAt)));
   Food.create = jest.fn(async (food) => {
     const created = makeFood(food);
@@ -160,6 +166,8 @@ afterAll(async () => {
   Order.find = originalMethods.orderFind;
   Order.create = originalMethods.orderCreate;
   Order.findByIdAndUpdate = originalMethods.orderUpdate;
+  RefreshSession.create = originalMethods.refreshCreate;
+  AuditEvent.create = originalMethods.auditCreate;
 });
 
 test('users can register and log in to receive a JWT', async () => {
@@ -179,7 +187,7 @@ test('users can register and log in to receive a JWT', async () => {
   expect(jwt.verify(login.body.token, secret).id).toBe(registration.body.user.id.toString());
 });
 
-test('customers can create orders and anonymous requests are rejected', async () => {
+test('customers must use payment checkout to place orders and anonymous requests are rejected', async () => {
   const orderInput = {
     name: 'Test Customer',
     phone: '0123456789',
@@ -196,9 +204,9 @@ test('customers can create orders and anonymous requests are rejected', async ()
     .set('Authorization', `Bearer ${tokenFor(customerId)}`)
     .send(orderInput);
 
-  expect(response.status).toBe(201);
-  expect(response.body.order.user.toString()).toBe(customerId);
-  expect(Order.create).toHaveBeenCalledWith(expect.objectContaining({ user: customerId, total: 200 }));
+  expect(response.status).toBe(410);
+  expect(response.body.message).toMatch(/payment checkout/i);
+  expect(Order.create).not.toHaveBeenCalled();
 });
 
 test('customers can only list their own orders', async () => {

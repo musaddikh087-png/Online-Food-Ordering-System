@@ -10,6 +10,8 @@ window.FOODIE_API_CONFIG = {
     auth: {
       register: `${apiBaseUrl}/auth/register`,
       login: `${apiBaseUrl}/auth/login`,
+      refresh: `${apiBaseUrl}/auth/refresh`,
+      logout: `${apiBaseUrl}/auth/logout`,
     },
     orders: `${apiBaseUrl}/orders`,
     payments: `${apiBaseUrl}/payments/initiate`,

@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import authenticate, { requireAdmin } from '../middleware/authMiddleware.js';
 import Food from '../models/Food.js';
 import Order from '../models/Order.js';
+import { adminWriteRateLimit } from '../middleware/rateLimits.js';
+import { writeAuditEvent } from '../services/audit.js';
 import { emitOrderStatusUpdated } from '../realtime/socketServer.js';
 
 const router = express.Router();
@@ -20,34 +22,64 @@ function validateFood(body) {
   return { name, description, category, image, price, available: body.available };
 }
 
+function auditAdminAction(req, action, outcome, targetId = null) {
+  return writeAuditEvent(req, { action, outcome, actorId: req.user?.id, targetId });
+}
+
 router.get('/foods', async (req, res) => {
   try { return res.json({ foods: await Food.find().sort({ createdAt: -1 }) }); }
   catch { return res.status(500).json({ message: 'Unable to retrieve food items.' }); }
 });
 
-router.post('/foods', async (req, res) => {
+router.post('/foods', adminWriteRateLimit, async (req, res) => {
   const food = validateFood(req.body);
-  if (!food) return res.status(400).json({ message: 'Enter a name, description, non-negative price, category, valid image URL, and availability.' });
-  try { return res.status(201).json({ food: await Food.create(food) }); }
-  catch { return res.status(500).json({ message: 'Unable to create food item.' }); }
+  if (!food) {
+    await auditAdminAction(req, 'admin.food.create', 'failure');
+    return res.status(400).json({ message: 'Enter a name, description, non-negative price, category, valid image URL, and availability.' });
+  }
+  try {
+    const created = await Food.create(food);
+    await auditAdminAction(req, 'admin.food.create', 'success', String(created._id));
+    return res.status(201).json({ food: created });
+  } catch {
+    await auditAdminAction(req, 'admin.food.create', 'failure');
+    return res.status(500).json({ message: 'Unable to create food item.' });
+  }
 });
 
-router.put('/foods/:id', async (req, res) => {
-  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid food item ID.' });
+router.put('/foods/:id', adminWriteRateLimit, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    await auditAdminAction(req, 'admin.food.update', 'failure');
+    return res.status(400).json({ message: 'Invalid food item ID.' });
+  }
   const food = validateFood(req.body);
-  if (!food) return res.status(400).json({ message: 'Enter a name, description, non-negative price, category, valid image URL, and availability.' });
+  if (!food) {
+    await auditAdminAction(req, 'admin.food.update', 'failure', req.params.id);
+    return res.status(400).json({ message: 'Enter a name, description, non-negative price, category, valid image URL, and availability.' });
+  }
   try {
     const updated = await Food.findByIdAndUpdate(req.params.id, food, { new: true, runValidators: true });
+    await auditAdminAction(req, 'admin.food.update', updated ? 'success' : 'failure', req.params.id);
     return updated ? res.json({ food: updated }) : res.status(404).json({ message: 'Food item not found.' });
-  } catch { return res.status(500).json({ message: 'Unable to update food item.' }); }
+  } catch {
+    await auditAdminAction(req, 'admin.food.update', 'failure', req.params.id);
+    return res.status(500).json({ message: 'Unable to update food item.' });
+  }
 });
 
-router.delete('/foods/:id', async (req, res) => {
-  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid food item ID.' });
+router.delete('/foods/:id', adminWriteRateLimit, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    await auditAdminAction(req, 'admin.food.delete', 'failure');
+    return res.status(400).json({ message: 'Invalid food item ID.' });
+  }
   try {
     const deleted = await Food.findByIdAndDelete(req.params.id);
+    await auditAdminAction(req, 'admin.food.delete', deleted ? 'success' : 'failure', req.params.id);
     return deleted ? res.json({ message: 'Food item deleted.' }) : res.status(404).json({ message: 'Food item not found.' });
-  } catch { return res.status(500).json({ message: 'Unable to delete food item.' }); }
+  } catch {
+    await auditAdminAction(req, 'admin.food.delete', 'failure', req.params.id);
+    return res.status(500).json({ message: 'Unable to delete food item.' });
+  }
 });
 
 router.get('/orders', async (req, res) => {
@@ -55,16 +87,26 @@ router.get('/orders', async (req, res) => {
   catch { return res.status(500).json({ message: 'Unable to retrieve orders.' }); }
 });
 
-router.patch('/orders/:id/status', async (req, res) => {
-  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid order ID.' });
+router.patch('/orders/:id/status', adminWriteRateLimit, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    await auditAdminAction(req, 'admin.order.status.update', 'failure');
+    return res.status(400).json({ message: 'Invalid order ID.' });
+  }
   const { status } = req.body;
-  if (!statuses.includes(status)) return res.status(400).json({ message: 'Invalid order status.' });
+  if (!statuses.includes(status)) {
+    await auditAdminAction(req, 'admin.order.status.update', 'failure', req.params.id);
+    return res.status(400).json({ message: 'Invalid order status.' });
+  }
   try {
     const order = await Order.findByIdAndUpdate(req.params.id, { status }, { new: true, runValidators: true });
+    await auditAdminAction(req, 'admin.order.status.update', order ? 'success' : 'failure', req.params.id);
     if (!order) return res.status(404).json({ message: 'Order not found.' });
     emitOrderStatusUpdated(order);
     return res.json({ order });
-  } catch { return res.status(500).json({ message: 'Unable to update order status.' }); }
+  } catch {
+    await auditAdminAction(req, 'admin.order.status.update', 'failure', req.params.id);
+    return res.status(500).json({ message: 'Unable to update order status.' });
+  }
 });
 
 export default router;

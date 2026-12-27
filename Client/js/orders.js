@@ -197,13 +197,7 @@ async function loadOrders() {
   ordersContent.append(loading);
 
   try {
-    const token = localStorage.getItem('foodieToken');
-
-    const response = await fetch(ORDERS_API_URL, {
-      headers: token
-        ? { Authorization: `Bearer ${token}` }
-        : {},
-    });
+    const response = await window.FoodieAuth.request(ORDERS_API_URL);
 
     const data = await response.json().catch(() => ({}));
 
@@ -331,4 +325,3 @@ loadOrders().then(() => {
     connectOrderUpdates(authToken);
   }
 });
-

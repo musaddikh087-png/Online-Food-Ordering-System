@@ -1,5 +1,5 @@
-import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { verifyAccessToken } from '../config/jwt.js';
 
 const authenticate = async (req, res, next) => {
   const authorization = req.get('Authorization');
@@ -10,8 +10,8 @@ const authenticate = async (req, res, next) => {
   }
 
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
-    if (!payload.id) {
+    const payload = verifyAccessToken(token);
+    if (!payload.id || !/^[a-f\d]{24}$/i.test(payload.id)) {
       return res.status(401).json({ message: 'Invalid authentication token.' });
     }
 
